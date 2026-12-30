@@ -8,7 +8,8 @@ Reads ../sensitivity_results_<ladder>_run_<smoothing>_<N>.csv and writes
   dist/data/<ladder>.json    one file per ladder, loaded on demand
   dist/data/index.json       ladders, smoothings, path counts, methods
   dist/site/                 for matlogica.com: data/ without the --site-exclude
-                             methods (default: aadc, the AADC 1.x columns), and
+                             methods (default: aadc, the AADC 1.x columns), labels
+                             "aadc-ng, ..." renamed "AADC, ...", and
                              astro/PhoenixAutocallableExplorer.astro (component),
                              astro/phoenix-autocallable.astro (benchmarks page)
 Copy dist/ anywhere static (e.g. an Astro site's public/ folder).
@@ -51,6 +52,8 @@ def main():
     ap.add_argument("--out", default=os.path.join(here, "dist"))
     ap.add_argument("--preview", help="saved matlogica.com page whose header/footer/CSS wrap the preview")
     ap.add_argument("--site-exclude", default="aadc", help="methods left out of the site build (comma list)")
+    ap.add_argument("--site-rename", default="aadc-ng", help="method label prefix replaced in the site build")
+    ap.add_argument("--site-name", default="AADC", help="... by this (the product name on matlogica.com)")
     ap.add_argument("--data-url", default="/technology/benchmarks/phoenix-autocallable/data/",
                     help="where the site serves data/ (for the Astro page)")
     a = ap.parse_args()
@@ -81,7 +84,8 @@ def main():
         L["blocks"][f"{h:g}|{n}"] = blk
 
     index = write_data(ladders, os.path.join(a.out, "data"), set())
-    write_data(ladders, os.path.join(a.out, "site", "data"), set(filter(None, a.site_exclude.split(","))))
+    write_data(ladders, os.path.join(a.out, "site", "data"), set(filter(None, a.site_exclude.split(","))),
+               {k: l.replace(a.site_rename + ", ", a.site_name + ", ") for k, _, l in METHODS})
     shutil.copy(os.path.join(here, "index.html"), os.path.join(a.out, "index.html"))
     write_astro(here, os.path.join(a.out, "site"), a.data_url)
     if a.preview:
@@ -90,7 +94,7 @@ def main():
     print(f"{len(ladders)} ladders, methods {[m['key'] for m in index['methods']]}, data {size / 1e6:.1f} MB -> {a.out}")
 
 
-def write_data(ladders, d, exclude):
+def write_data(ladders, d, exclude, labels=None):
     os.makedirs(d, exist_ok=True)
     smooth, paths = set(), set()
     for lad, L in ladders.items():
@@ -107,7 +111,7 @@ def write_data(ladders, d, exclude):
         "ladders": sorted(ladders, key=lambda s: (s.endswith("-noisy"), s)),
         "smoothings": sorted(smooth),
         "paths": sorted(paths),
-        "methods": [{"key": k, "label": l} for k, _, l in METHODS if k in present],
+        "methods": [{"key": k, "label": (labels or {}).get(k, l)} for k, _, l in METHODS if k in present],
         "metrics": METRICS,
     }
     with open(os.path.join(d, "index.json"), "w") as f:

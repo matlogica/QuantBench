@@ -333,7 +333,7 @@ async function buildSeries() {
       out.series.push({ key: "ref", label: "Base, 10M paths (reference)", color: css("--ref"), dash: "4 4", marker: null, y: refY });
     out.title = `${mLabel} vs ${xLabel}`;
     out.sub = `${ladderLabel(S.ladder)} · smoothing ${S.h} · ${S.n.toLocaleString("en-US")} paths`;
-    if (S.metric.endsWith("_time")) out.note = "Times are per ladder point in seconds. aadc-ng times were measured on shared machines under load: indicative only.";
+    if (S.metric.endsWith("_time")) out.note = "Times are per ladder point in seconds. Times of the CPU f64, CPU f32 and GPU f32 AAD runs were measured on shared machines under load: indicative only.";
   } else if (S.view === "diff") {
     const b = L.blocks[blockKey(S.h, S.n)] || {};
     const refKey = b.ng_cpu_f64 && b.ng_cpu_f64[S.metric] ? "ng_cpu_f64" : "aadc";
