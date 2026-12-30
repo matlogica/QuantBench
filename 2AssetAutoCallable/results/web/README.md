@@ -20,7 +20,20 @@ cd dist && python3 -m http.server 8000   # then open http://localhost:8000
 with gzip and they shrink to about a third). The page must be served over HTTP:
 opened from `file://`, the browser refuses the data fetches.
 
-## On an Astro site
+## For matlogica.com
+
+`dist/site/` is the site build. It leaves out the AADC 1.x method (`--site-exclude`,
+default `aadc`): its columns are removed from the data files, not just hidden.
+- `dist/site/data/` → `public/technology/benchmarks/phoenix-autocallable/data/`
+- `dist/site/astro/PhoenixAutocallableExplorer.astro` → `src/components/`
+  (the data URL is the `dataUrl` prop)
+- `dist/site/astro/phoenix-autocallable.astro` → `src/pages/technology/benchmarks/`
+  (page text: `page_body.html`; adjust the Layout and component imports)
+
+`python3 build.py --preview <saved matlogica.com page>` writes `preview/`, which
+wraps the page in that page's header, footer and stylesheets, for review.
+
+## On an Astro site (standalone build)
 
 **As a standalone page:** copy `dist/` to `public/benchmarks/phoenix-autocallable/`.
 It is served unchanged at `/benchmarks/phoenix-autocallable/`.

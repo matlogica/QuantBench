@@ -348,7 +348,7 @@ async function buildSeries() {
     out.title = `${mLabel}: difference to ${methodLabel(refKey)} on the same paths`;
     out.sub = `${ladderLabel(S.ladder)} · smoothing ${S.h} · ${S.n.toLocaleString("en-US")} paths`;
     out.note = refKey === "aadc"
-      ? "Reference is AADC 1.x, stored with 6 significant digits: differences below ~1e-6 relative are file rounding."
+      ? `Reference is ${methodLabel(refKey)}, stored with 6 significant digits: differences below ~1e-6 relative are file rounding.`
       : "Same paths, so Monte Carlo noise cancels: what remains is single precision (f32) and engine rounding. CPU f32 and GPU f32 nearly coincide; hover for both values.";
   } else if (S.view === "conv") {
     const ns = IDX.paths.filter(n => L.blocks[blockKey(n === 10000000 ? 0.8 : S.h, n)]);

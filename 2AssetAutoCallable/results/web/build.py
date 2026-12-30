@@ -7,8 +7,10 @@ Reads ../sensitivity_results_<ladder>_run_<smoothing>_<N>.csv and writes
   dist/index.html            the explorer (no external dependencies)
   dist/data/<ladder>.json    one file per ladder, loaded on demand
   dist/data/index.json       ladders, smoothings, path counts, methods
-  dist/astro/PhoenixAutocallableExplorer.astro   the explorer as an Astro component
-  dist/astro/phoenix-autocallable.astro          a page for the site's benchmarks section
+  dist/site/                 for matlogica.com: data/ without the --site-exclude
+                             methods (default: aadc, the AADC 1.x columns), and
+                             astro/PhoenixAutocallableExplorer.astro (component),
+                             astro/phoenix-autocallable.astro (benchmarks page)
 Copy dist/ anywhere static (e.g. an Astro site's public/ folder).
 
   --preview <site.html>  also write preview/: the page inside the header, footer
@@ -48,6 +50,7 @@ def main():
     ap.add_argument("--results", default=os.path.join(here, ".."))
     ap.add_argument("--out", default=os.path.join(here, "dist"))
     ap.add_argument("--preview", help="saved matlogica.com page whose header/footer/CSS wrap the preview")
+    ap.add_argument("--site-exclude", default="aadc", help="methods left out of the site build (comma list)")
     ap.add_argument("--data-url", default="/technology/benchmarks/phoenix-autocallable/data/",
                     help="where the site serves data/ (for the Astro page)")
     a = ap.parse_args()
@@ -77,16 +80,29 @@ def main():
                 blk[key] = series
         L["blocks"][f"{h:g}|{n}"] = blk
 
-    os.makedirs(os.path.join(a.out, "data"), exist_ok=True)
+    index = write_data(ladders, os.path.join(a.out, "data"), set())
+    write_data(ladders, os.path.join(a.out, "site", "data"), set(filter(None, a.site_exclude.split(","))))
+    shutil.copy(os.path.join(here, "index.html"), os.path.join(a.out, "index.html"))
+    write_astro(here, os.path.join(a.out, "site"), a.data_url)
+    if a.preview:
+        write_preview(here, a.preview, os.path.join(here, "preview"), os.path.join(a.out, "site"))
+    size = sum(os.path.getsize(p) for p in glob.glob(os.path.join(a.out, "data", "*.json")))
+    print(f"{len(ladders)} ladders, methods {[m['key'] for m in index['methods']]}, data {size / 1e6:.1f} MB -> {a.out}")
+
+
+def write_data(ladders, d, exclude):
+    os.makedirs(d, exist_ok=True)
     smooth, paths = set(), set()
     for lad, L in ladders.items():
-        for k in L["blocks"]:
+        out = dict(L, blocks={})
+        for k, b in L["blocks"].items():
             h, n = k.split("|")
             smooth.add(float(h))
             paths.add(int(n))
-        with open(os.path.join(a.out, "data", f"{lad}.json"), "w") as f:
-            json.dump(L, f, separators=(",", ":"))
-    present = sorted({m for L in ladders.values() for b in L["blocks"].values() for m in b})
+            out["blocks"][k] = {m: v for m, v in b.items() if m not in exclude}
+        with open(os.path.join(d, f"{lad}.json"), "w") as f:
+            json.dump(out, f, separators=(",", ":"))
+    present = {m for L in ladders.values() for b in L["blocks"].values() for m in b} - exclude
     index = {
         "ladders": sorted(ladders, key=lambda s: (s.endswith("-noisy"), s)),
         "smoothings": sorted(smooth),
@@ -94,14 +110,9 @@ def main():
         "methods": [{"key": k, "label": l} for k, _, l in METHODS if k in present],
         "metrics": METRICS,
     }
-    with open(os.path.join(a.out, "data", "index.json"), "w") as f:
+    with open(os.path.join(d, "index.json"), "w") as f:
         json.dump(index, f, separators=(",", ":"))
-    shutil.copy(os.path.join(here, "index.html"), os.path.join(a.out, "index.html"))
-    write_astro(here, a.out, a.data_url)
-    if a.preview:
-        write_preview(here, a.preview, os.path.join(here, "preview"), a.out)
-    size = sum(os.path.getsize(p) for p in glob.glob(os.path.join(a.out, "data", "*.json")))
-    print(f"{len(ladders)} ladders, methods {[m['key'] for m in index['methods']]}, data {size / 1e6:.1f} MB -> {a.out}")
+    return index
 
 
 def parts(here):
