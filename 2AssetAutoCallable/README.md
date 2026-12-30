@@ -132,6 +132,23 @@ Based on the benchmark results, we recommend:
 3. **Tune Smoothing Parameters** based on option moneyness
 4. **Explore QMC Methods** for further accuracy improvements
 
+## Performance: AADC 1.x vs aadc-ng, f64 vs f32, CPU vs GPU
+
+The same model is ported to aadc-ng loop blocks ([`cpp-ng/`](cpp-ng/)) and timed against AADC 1.x on the same normals and AVX2 kernel, on CPU loop engines (f64 and f32) and on an NVIDIA GPU, with and without AAD. Full tables, method and caveats: [results/performance/PERFORMANCE.md](results/performance/PERFORMANCE.md).
+
+1M paths, ms per valuation (price only / price + 6 AAD greeks):
+
+| | f64 | f32 |
+|---|---|---|
+| AADC 1.7.6.18, AVX2, 48-core EPYC 7643 (normals pre-generated, not timed) | 32.7 / 37.5 | – |
+| aadc-ng, same kernel, 48-core EPYC 7643 | 35.7 / 39.9 | – |
+| aadc-ng loop block, AVX2 JIT, 48-core EPYC 7643 (Philox in the loop) | 91.5 / 172 | 63.6 / 142 (32 threads) |
+| **aadc-ng loop block, NVIDIA RTX PRO 6000 Blackwell (Philox on GPU)** | 50.5 / 117 | **0.57 / 5.5** |
+
+- f32 changes the price by ≤ 3e-7 and the greeks by ≤ 7e-5 relative, far below the Monte Carlo standard error (2e-4 on the price at 1M paths).
+- The GPU in f32 is about 60× faster than 48 CPU cores for pricing and about 7× faster with AAD greeks. Workstation Blackwell runs f64 at 1/64 rate, so f64 belongs on the CPU or a data-centre GPU.
+- aadc-ng records and compiles 7–8× faster than AADC 1.x. Its AVX2 f64 kernel is currently 1.5–1.9× slower on one core (reported); the gap narrows to 1.06–1.13× at 48 threads, where memory bandwidth bounds both.
+
 ## Conclusion
 
 AAD, combined with appropriate smoothing techniques, provides superior accuracy and efficiency for calculating sensitivities of structured products with discontinuous payoffs.

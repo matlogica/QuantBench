@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.16)
+project(autocall_bench CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+find_package(Threads REQUIRED)
+
+# plain C++: MC standard error of the price (no AADC)
+add_executable(mc_stderr mc_stderr.cpp)
+
+# aadc-ng: -DaadcNG_DIR=<sdk>/share/aadcNG/cmake
+find_package(aadcNG REQUIRED)
+add_executable(autocall_loop autocall_loop.cpp)
+target_link_libraries(autocall_loop PRIVATE aadcNG::aadc-ng Threads::Threads)
+add_executable(ng_onepath ng_onepath.cpp)
+target_compile_options(ng_onepath PRIVATE -mavx2 -mfma)
+target_link_libraries(ng_onepath PRIVATE aadcNG::aadc-ng Threads::Threads)
+
+# AADC 1.x (classic): -DAADC_CLASSIC=<AADC-Prod>/aadc (include/ + lib/libaadc-avx2.so)
+if(AADC_CLASSIC)
+  add_executable(classic_onepath classic_onepath.cpp)
+  target_include_directories(classic_onepath PRIVATE ${AADC_CLASSIC}/include)
+  target_compile_options(classic_onepath PRIVATE -mavx2 -mfma)
+  target_link_libraries(classic_onepath PRIVATE ${AADC_CLASSIC}/lib/libaadc-avx2.so Threads::Threads)
+  set_target_properties(classic_onepath PROPERTIES BUILD_RPATH ${AADC_CLASSIC}/lib)
+endif()
