@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phoenix Autocallable: AAD vs Bump &amp; Revalue, AADC 1.x vs aadc-ng, f64 vs f32, CPU vs GPU</title>
+<style>
+body { margin: 0; }
+.viz-root {
+  color-scheme: light;
+  --surface-0: #ffffff;
+  --surface-1: #fcfcfb;
+  --border: #e4e3df;
+  --grid: #eeede9;
+  --axis: #8a8984;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #77766f;
+  --accent: #2a78d6;
+  --ref: #77766f;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300;
+  --q1: #86b6ef; --q2: #5598e7; --q3: #2a78d6; --q4: #1c5cab; --q5: #104281; --q6: #0d366b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #121211; --surface-1: #1a1a19; --border: #33332f; --grid: #2a2a27; --axis: #8d8c85;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #9a998f; --accent: #3987e5; --ref: #a3a29a;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300;
+    --q1: #184f95; --q2: #1c5cab; --q3: #2a78d6; --q4: #5598e7; --q5: #86b6ef; --q6: #b7d3f6;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #121211; --surface-1: #1a1a19; --border: #33332f; --grid: #2a2a27; --axis: #8d8c85;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #9a998f; --accent: #3987e5; --ref: #a3a29a;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300;
+  --q1: #184f95; --q2: #1c5cab; --q3: #2a78d6; --q4: #5598e7; --q5: #86b6ef; --q6: #b7d3f6;
+}
+.viz-root {
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+  color: var(--text-primary); background: var(--surface-0);
+  max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; min-height: 100vh; box-sizing: border-box;
+}
+.viz-root h1 { font-size: 22px; margin: 0 0 6px; font-weight: 650; }
+.viz-root p { margin: 6px 0; color: var(--text-secondary); max-width: 900px; }
+.viz-root a { color: var(--accent); }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 18px 0 10px; border-bottom: 1px solid var(--border); }
+.tabs button {
+  font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-secondary);
+  padding: 8px 12px; cursor: pointer; margin-bottom: -1px;
+}
+.tabs button[aria-selected="true"] { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: 600; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin: 10px 0 6px; }
+.controls label { display: flex; flex-direction: column; font-size: 12px; color: var(--text-muted); gap: 3px; }
+.controls select {
+  font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px; min-width: 120px;
+}
+.methods { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 4px; }
+.methods label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.methods label.off { opacity: .45; }
+.methods svg { flex: none; }
+.methods input { margin: 0; }
+.toolbar { display: flex; gap: 8px; margin-left: auto; }
+.toolbar button {
+  font: inherit; font-size: 13px; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 10px; cursor: pointer;
+}
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 14px 8px; margin-top: 10px; position: relative; }
+.card h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+.card .sub { font-size: 12.5px; color: var(--text-muted); margin: 0 0 6px; }
+.chart { width: 100%; height: 440px; position: relative; }
+.chart svg { display: block; width: 100%; height: 100%; }
+.chart text { fill: var(--text-muted); font-size: 11.5px; }
+.chart .axis-title { fill: var(--text-secondary); font-size: 12px; }
+.chart .grid line { stroke: var(--grid); }
+.chart .zero { stroke: var(--axis); stroke-width: 1; }
+.chart .hair { stroke: var(--axis); stroke-width: 1; stroke-dasharray: 3 3; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--surface-0); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+  min-width: 190px; width: max-content; max-width: 520px; display: none; z-index: 2;
+}
+.tip .h { color: var(--text-muted); margin-bottom: 4px; }
+.tip .r { display: grid; grid-template-columns: 14px 1fr auto; gap: 6px; align-items: center; }
+.tip .r b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.tip .r span { color: var(--text-secondary); white-space: nowrap; }
+.tip .r b { white-space: nowrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--text-secondary); margin: 4px 0 0; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.note { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
+table.data { border-collapse: collapse; font-size: 12px; margin-top: 10px; width: 100%; font-variant-numeric: tabular-nums; }
+table.data th, table.data td { border-bottom: 1px solid var(--border); padding: 3px 8px; text-align: right; white-space: nowrap; }
+table.data th { color: var(--text-secondary); font-weight: 600; position: sticky; top: 0; background: var(--surface-1); }
+.tablewrap { max-height: 360px; overflow: auto; display: none; }
+.empty { color: var(--text-muted); padding: 40px; text-align: center; }
+details { margin-top: 18px; color: var(--text-secondary); }
+details summary { cursor: pointer; color: var(--text-primary); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="viz-root" id="app" data-src="data/">
+  <h1>Phoenix Autocallable: accuracy and performance explorer</h1>
+  <p>Two-asset Phoenix autocallable note: Monte Carlo prices and sensitivities along a ladder of one market input
+    (50 points), by method, smoothing of the digital features and number of paths. AAD methods use the same
+    std::mt19937 paths as bump &amp; revalue, including fresh paths at every point of the <em>-noisy</em> ladders.
+    Code and raw CSVs: <a href="https://github.com/matlogica/QuantBench/tree/main/2AssetAutoCallable">QuantBench / 2AssetAutoCallable</a>.</p>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="controls" id="controls"></div>
+  <div class="methods" id="methods" aria-label="Methods"></div>
+
+  <div class="card">
+    <h2 id="title"></h2>
+    <div class="sub" id="subtitle"></div>
+    <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
+    <div class="legend" id="legend"></div>
+    <div class="note" id="note"></div>
+    <div class="tablewrap" id="tablewrap"></div>
+  </div>
+
+  <details>
+    <summary>About the methods and the data</summary>
+    <p><b>Base</b>: bump &amp; revalue on the discontinuous payoff. <b>Smoothed</b>: bump &amp; revalue on the
+      smoothed payoff. <b>AADC 1.x</b>: AAD greeks on the smoothed payoff (AVX2, f64); gammas are central
+      differences of AAD deltas bumped ±5%. <b>aadc-ng</b>: the same AAD calculation with aadc-ng loop blocks on the
+      CPU (AVX2 JIT, f64 and f32) and on an NVIDIA RTX PRO 6000 Blackwell GPU (f32).</p>
+    <p><b>Smoothing</b> is the width parameter of the smoothed digitals; 0 is the hard digital, for which AAD gives
+      no contribution from the discontinuities. <b>Reference</b>: base method with 10M paths (smoothing column 0.8 of
+      the file, but the base method is unsmoothed).</p>
+    <p><b>f32 − f64</b> differences use the same paths, so Monte Carlo noise cancels and what remains is the effect
+      of single precision. AADC 1.x values are stored with 6 significant digits; aadc-ng values with 10.</p>
+    <p><b>Timings</b> of the aadc-ng columns were measured on shared machines under other load and are indicative
+      only; controlled timings are in <a href="https://github.com/matlogica/QuantBench/blob/main/2AssetAutoCallable/results/performance/PERFORMANCE.md">PERFORMANCE.md</a>.</p>
+  </details>
+</div>
+
+<script>
+(() => {
+"use strict";
+const DATA = (document.getElementById("app").dataset.src || "data/").replace(/\/?$/, "/");
+const VIEWS = [
+  { key: "values", label: "Values vs ladder" },
+  { key: "diff", label: "f32 − f64 (same paths)" },
+  { key: "conv", label: "Path-count convergence" },
+  { key: "err", label: "Error vs 10M reference" },
+];
+const METRIC_LABEL = {
+  price: "Price", dPricedVol1: "Vega, S&P 500 (dPrice/dVol1)", dPricedVol2: "Vega, Apple (dPrice/dVol2)",
+  dPricedCorr: "Correlation sensitivity (dPrice/dCorr)", dPricedSpot1: "Delta, S&P 500 (dPrice/dSpot1)",
+  dPricedSpot2: "Delta, Apple (dPrice/dSpot2)", gamma_spot1: "Gamma, S&P 500", gamma_spot2: "Gamma, Apple",
+  price_time: "Price computation time (s)", risk_time: "Risk computation time (s)",
+};
+const LADDER_LABEL = { spot1: "S&P 500 spot", spot2: "Apple spot", vol1: "S&P 500 volatility", vol2: "Apple volatility", corr: "Correlation" };
+// Fixed slot per method (color follows the entity); marker + dash are the secondary encoding.
+const STYLE = {
+  base:       { c: "--s1", m: "circle",   d: "" },
+  smooth:     { c: "--s2", m: "square",   d: "" },
+  aadc:       { c: "--s3", m: "diamond",  d: "6 3" },
+  ng_cpu_f64: { c: "--s4", m: "triangle", d: "2 3" },
+  ng_cpu_f32: { c: "--s5", m: "cross",    d: "8 3 2 3" },
+  ng_gpu_f32: { c: "--s6", m: "tri-down", d: "" },
+};
+const AAD = ["aadc", "ng_cpu_f64", "ng_cpu_f32", "ng_gpu_f32"];
+
+let IDX = null;
+const cache = {};
+const S = { view: "values", ladder: "spot1", h: 0.8, n: 100000, metric: "price", methods: ["base", "smooth", "aadc", "ng_gpu_f32"],
+            cm: "aadc", ref: true, table: false };
+
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, kids = []) => {
+  const e = tag.startsWith("svg:") ? document.createElementNS("http://www.w3.org/2000/svg", tag.slice(4)) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) e.setAttribute(k, v);
+  for (const k of [].concat(kids)) e.append(k instanceof Node ? k : document.createTextNode(k));
+  return e;
+};
+const css = v => getComputedStyle($("app")).getPropertyValue(v).trim();
+const fmt = v => {
+  if (v === null || v === undefined || !isFinite(v)) return "–";
+  const a = Math.abs(v);
+  if (a === 0) return "0";
+  if (a >= 1e5 || a < 1e-3) return v.toExponential(3);
+  return v.toPrecision(6).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+};
+const fmtN = n => n >= 1e6 ? (n / 1e6) + "M" : n >= 1e3 ? (n / 1e3) + "k" : String(n);
+const ladderBase = l => l.replace(/-noisy$/, "");
+const ladderLabel = l => LADDER_LABEL[ladderBase(l)] + (l.endsWith("-noisy") ? " (new paths per point)" : " (same paths)");
+const methodLabel = k => (IDX.methods.find(m => m.key === k) || { label: k }).label;
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get("view")) S.view = p.get("view");
+  if (p.get("ladder")) S.ladder = p.get("ladder");
+  if (p.get("h")) S.h = +p.get("h");
+  if (p.get("n")) S.n = +p.get("n");
+  if (p.get("metric")) S.metric = p.get("metric");
+  if (p.get("methods") !== null) S.methods = p.get("methods").split(",").filter(Boolean);
+  if (p.get("cm")) S.cm = p.get("cm");
+  if (p.get("ref")) S.ref = p.get("ref") === "1";
+}
+function writeHash() {
+  const p = new URLSearchParams({ view: S.view, ladder: S.ladder, h: S.h, n: S.n, metric: S.metric,
+    methods: S.methods.join(","), cm: S.cm, ref: S.ref ? 1 : 0 });
+  history.replaceState(null, "", "#" + p.toString());
+}
+
+async function ladderData(l) {
+  if (!cache[l]) cache[l] = fetch(DATA + encodeURIComponent(l) + ".json").then(r => r.json());
+  return cache[l];
+}
+
+// ---------- controls ----------
+function select(label, value, options, onChange) {
+  const s = el("select", { "aria-label": label });
+  for (const [v, t] of options) {
+    const o = el("option", { value: v }, t);
+    if (String(v) === String(value)) o.selected = true;
+    s.append(o);
+  }
+  s.addEventListener("change", () => onChange(s.value));
+  return el("label", {}, [label, s]);
+}
+function markerSvg(key, size = 14) {
+  const st = STYLE[key];
+  const g = el("svg:svg", { width: size + 14, height: size, viewBox: `0 0 ${size + 14} ${size}`, "aria-hidden": "true" });
+  g.append(el("svg:line", { x1: 0, x2: size + 14, y1: size / 2, y2: size / 2, stroke: css(st.c), "stroke-width": 2, "stroke-dasharray": st.d }));
+  g.append(marker(st.m, (size + 14) / 2, size / 2, 4.5, css(st.c)));
+  return g;
+}
+function marker(shape, x, y, r, color) {
+  const ring = css("--surface-1");
+  const common = { fill: color, stroke: ring, "stroke-width": 1.5 };
+  switch (shape) {
+    case "square": return el("svg:rect", { x: x - r, y: y - r, width: 2 * r, height: 2 * r, rx: 1, ...common });
+    case "diamond": return el("svg:path", { d: `M${x},${y - r * 1.3}L${x + r * 1.3},${y}L${x},${y + r * 1.3}L${x - r * 1.3},${y}Z`, ...common });
+    case "triangle": return el("svg:path", { d: `M${x},${y - r * 1.25}L${x + r * 1.2},${y + r}L${x - r * 1.2},${y + r}Z`, ...common });
+    case "tri-down": return el("svg:path", { d: `M${x},${y + r * 1.25}L${x + r * 1.2},${y - r}L${x - r * 1.2},${y - r}Z`, ...common });
+    case "cross": return el("svg:path", { d: `M${x - r},${y - r}L${x + r},${y + r}M${x - r},${y + r}L${x + r},${y - r}`, stroke: color, "stroke-width": 2.5, fill: "none" });
+    default: return el("svg:circle", { cx: x, cy: y, r, ...common });
+  }
+}
+
+function renderControls() {
+  const tabs = $("tabs");
+  tabs.replaceChildren();
+  for (const v of VIEWS) {
+    const b = el("button", { role: "tab", "aria-selected": S.view === v.key ? "true" : "false" }, v.label);
+    b.addEventListener("click", () => { S.view = v.key; update(); });
+    tabs.append(b);
+  }
+  const c = $("controls");
+  c.replaceChildren();
+  c.append(select("Ladder", S.ladder, IDX.ladders.map(l => [l, ladderLabel(l)]), v => { S.ladder = v; update(); }));
+  if (S.view !== "err")
+    c.append(select("Smoothing", S.h, IDX.smoothings.map(h => [h, h === 0 ? "0 (hard digital)" : String(h)]), v => { S.h = +v; update(); }));
+  if (S.view === "values" || S.view === "diff")
+    c.append(select("Paths", S.n, IDX.paths.filter(n => n < 1e7 || S.h === 0.8).map(n => [n, n.toLocaleString("en-US")]), v => { S.n = +v; update(); }));
+  const metrics = IDX.metrics.filter(m => S.view === "values" || !m.endsWith("_time"));
+  c.append(select("Metric", S.metric, metrics.map(m => [m, METRIC_LABEL[m]]), v => { S.metric = v; update(); }));
+  if (S.view === "conv")
+    c.append(select("Method", S.cm, IDX.methods.map(m => [m.key, m.label]), v => { S.cm = v; update(); }));
+  if (S.view === "values" && !S.metric.endsWith("_time")) {
+    const cb = el("input", { type: "checkbox" });
+    cb.checked = S.ref;
+    cb.addEventListener("change", () => { S.ref = cb.checked; update(); });
+    c.append(el("label", { style: "flex-direction:row;align-items:center;gap:6px;color:var(--text-secondary);font-size:13px" }, [cb, "10M-path reference"]));
+  }
+  const tb = el("div", { class: "toolbar" });
+  const tbtn = el("button", { type: "button", "aria-pressed": S.table ? "true" : "false" }, S.table ? "Hide table" : "Show table");
+  tbtn.addEventListener("click", () => { S.table = !S.table; update(); });
+  const dl = el("button", { type: "button" }, "Download CSV");
+  dl.addEventListener("click", downloadCsv);
+  const th = el("button", { type: "button", title: "Toggle light / dark" }, "Theme");
+  th.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+    update();
+  });
+  tb.append(tbtn, dl, th);
+  c.append(tb);
+
+  const ms = $("methods");
+  ms.replaceChildren();
+  if (S.view === "conv") return;
+  for (const m of IDX.methods) {
+    const disabled = S.view === "diff" && !AAD.includes(m.key);
+    const cb = el("input", { type: "checkbox" });
+    cb.checked = S.methods.includes(m.key);
+    cb.disabled = disabled;
+    cb.addEventListener("change", () => {
+      S.methods = cb.checked ? [...new Set([...S.methods, m.key])] : S.methods.filter(k => k !== m.key);
+      S.methods = IDX.methods.map(x => x.key).filter(k => S.methods.includes(k));
+      update();
+    });
+    ms.append(el("label", { class: disabled ? "off" : "" }, [cb, markerSvg(m.key), m.label]));
+  }
+}
+
+// ---------- series per view ----------
+let CUR = null;   // { title, sub, xLabel, yLabel, xLog, yLog, x, series:[{key,label,color,dash,marker,y}], zero, note }
+
+async function buildSeries() {
+  const L = await ladderData(S.ladder);
+  const x = L.x;
+  const blockKey = (h, n) => `${h}|${n}`;
+  const refBlock = L.blocks[blockKey(0.8, 10000000)];
+  const refY = refBlock && refBlock.base && refBlock.base[S.metric];
+  const mLabel = METRIC_LABEL[S.metric];
+  const xLabel = LADDER_LABEL[ladderBase(S.ladder)];
+  const out = { x, series: [], xLabel, yLabel: mLabel, zero: false, note: "" };
+
+  if (S.view === "values") {
+    const b = L.blocks[blockKey(S.h, S.n)] || {};
+    for (const k of S.methods) {
+      const y = b[k] && b[k][S.metric];
+      if (y) out.series.push(styled(k, methodLabel(k), y));
+    }
+    if (S.ref && refY && !S.metric.endsWith("_time") && S.n !== 10000000)
+      out.series.push({ key: "ref", label: "Base, 10M paths (reference)", color: css("--ref"), dash: "4 4", marker: null, y: refY });
+    out.title = `${mLabel} vs ${xLabel}`;
+    out.sub = `${ladderLabel(S.ladder)} · smoothing ${S.h} · ${S.n.toLocaleString("en-US")} paths`;
+    if (S.metric.endsWith("_time")) out.note = "Times are per ladder point in seconds. aadc-ng times were measured on shared machines under load: indicative only.";
+  } else if (S.view === "diff") {
+    const b = L.blocks[blockKey(S.h, S.n)] || {};
+    const refKey = b.ng_cpu_f64 && b.ng_cpu_f64[S.metric] ? "ng_cpu_f64" : "aadc";
+    const r = b[refKey] && b[refKey][S.metric];
+    if (r) for (const k of S.methods) {
+      if (!AAD.includes(k) || k === refKey) continue;
+      const y = b[k] && b[k][S.metric];
+      if (y) out.series.push(styled(k, `${methodLabel(k)} − ${methodLabel(refKey)}`, y.map((v, i) => v === null || r[i] === null ? null : v - r[i])));
+    }
+    out.zero = true;
+    out.yLabel = `Difference: ${mLabel}`;
+    out.title = `${mLabel}: difference to ${methodLabel(refKey)} on the same paths`;
+    out.sub = `${ladderLabel(S.ladder)} · smoothing ${S.h} · ${S.n.toLocaleString("en-US")} paths`;
+    out.note = refKey === "aadc"
+      ? "Reference is AADC 1.x, stored with 6 significant digits: differences below ~1e-6 relative are file rounding."
+      : "Same paths, so Monte Carlo noise cancels: what remains is single precision (f32) and engine rounding. CPU f32 and GPU f32 nearly coincide; hover for both values.";
+  } else if (S.view === "conv") {
+    const ns = IDX.paths.filter(n => L.blocks[blockKey(n === 10000000 ? 0.8 : S.h, n)]);
+    ns.forEach((n, i) => {
+      const h = n === 10000000 ? 0.8 : S.h;
+      const blk = L.blocks[blockKey(h, n)];
+      const y = blk && blk[S.cm] && blk[S.cm][S.metric];
+      if (!y || (n === 10000000 && S.h !== 0.8)) return;
+      out.series.push({ key: "n" + n, label: n.toLocaleString("en-US") + " paths", color: css("--q" + Math.min(6, i + 1)),
+                        dash: "", marker: null, y });
+    });
+    if (refY && S.cm !== "base")
+      out.series.push({ key: "ref", label: "Base, 10M paths (reference)", color: css("--ref"), dash: "4 4", marker: null, y: refY });
+    out.title = `${mLabel}: ${methodLabel(S.cm)} as paths increase`;
+    out.sub = `${ladderLabel(S.ladder)} · smoothing ${S.h}` + (S.h !== 0.8 ? " (the 10M run exists only for smoothing 0.8)" : "");
+    out.note = "One hue, from faint (fewest paths) to strong (most paths) against the background.";
+  } else if (S.view === "err") {
+    if (!refY) { out.series = []; out.title = "No 10M reference for this ladder"; out.sub = ""; return out; }
+    const ns = IDX.paths.filter(n => n < 10000000);
+    out.x = ns;
+    out.xLog = true; out.yLog = true;
+    out.xLabel = "Monte Carlo paths";
+    out.yLabel = `RMS error: ${mLabel}`;
+    for (const k of S.methods) for (const h of [S.h]) {
+      const y = ns.map(n => {
+        const b = L.blocks[blockKey(h, n)];
+        const v = b && b[k] && b[k][S.metric];
+        if (!v) return null;
+        let s = 0, c = 0;
+        v.forEach((q, i) => { if (q !== null && refY[i] !== null) { s += (q - refY[i]) ** 2; c++; } });
+        return c ? Math.sqrt(s / c) : null;
+      });
+      if (y.some(v => v !== null && v > 0)) out.series.push(styled(k, methodLabel(k), y));
+    }
+    out.title = `${mLabel}: RMS distance to the 10M-path reference`;
+    out.sub = `${ladderLabel(S.ladder)} · smoothing ${S.h} · RMS over the 50 ladder points`;
+    out.note = "The reference is itself a Monte Carlo estimate (base method, 10M paths) and, on the same-path ladders, shares its first paths with the smaller runs; smoothed methods also converge to the smoothed price, not the reference, so their error levels off at the smoothing bias.";
+  }
+  return out;
+}
+function styled(k, label, y) {
+  const st = STYLE[k];
+  return { key: k, label, color: css(st.c), dash: st.d, marker: st.m, y };
+}
+
+// ---------- chart ----------
+function ticks(lo, hi, n) {
+  if (!(hi > lo)) { const d = Math.abs(lo) || 1; lo -= d * 0.5; hi += d * 0.5; }
+  const step0 = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(step0)), r = step0 / mag;
+  const step = (r >= 5 ? 10 : r >= 2 ? 5 : r >= 1 ? 2 : 1) * mag;
+  const t = [], a = Math.floor(lo / step + 1e-9), b = Math.ceil(hi / step - 1e-9);
+  for (let k = a; k <= b; k++) t.push(Math.abs(k) < 1e-9 ? 0 : +(k * step).toPrecision(12));
+  return { lo: t[0], hi: t[t.length - 1], t };
+}
+function logTicks(lo, hi) {
+  const a = Math.floor(Math.log10(lo)), b = Math.ceil(Math.log10(hi)), t = [];
+  for (let e = a; e <= b; e++) t.push(10 ** e);
+  return { lo: 10 ** a, hi: 10 ** b, t };
+}
+function tickFmt(v) {
+  const a = Math.abs(v);
+  if (a === 0) return "0";
+  if (a >= 1e6 || a < 1e-3) return v.toExponential(0).replace("e+", "e");
+  return +v.toPrecision(4) + "";
+}
+
+function draw() {
+  const box = $("chart");
+  const tip = $("tip");
+  box.querySelectorAll("svg, .empty").forEach(e => e.remove());
+  tip.style.display = "none";
+  $("title").textContent = CUR.title || "";
+  $("subtitle").textContent = CUR.sub || "";
+  $("note").textContent = CUR.note || "";
+  const leg = $("legend");
+  leg.replaceChildren();
+  const ser = CUR.series;
+  if (!ser.length) {
+    box.append(el("div", { class: "empty" }, S.view === "diff" ? "Select at least one AAD method other than the reference." : "No data for this selection."));
+    renderTable();
+    return;
+  }
+  if (ser.length >= 2) for (const s of ser) {
+    const sw = el("svg:svg", { width: 26, height: 12, "aria-hidden": "true" });
+    sw.append(el("svg:line", { x1: 0, x2: 26, y1: 6, y2: 6, stroke: s.color, "stroke-width": 2, "stroke-dasharray": s.dash || "" }));
+    if (s.marker) sw.append(marker(s.marker, 13, 6, 4, s.color));
+    leg.append(el("span", {}, [sw, s.label]));
+  }
+
+  const W = box.clientWidth, H = box.clientHeight;
+  const m = { l: 74, r: 16, t: 10, b: 46 };
+  const xs = CUR.x;
+  const vals = ser.flatMap(s => s.y).filter(v => v !== null && isFinite(v) && (!CUR.yLog || v > 0));
+  let X, Y;
+  if (CUR.xLog) X = logTicks(Math.min(...xs), Math.max(...xs));
+  else {
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    X = ticks(x0, x1, 8);
+    X = { lo: x0, hi: x1, t: X.t.filter(t => t >= x0 - 1e-12 && t <= x1 + 1e-12) };
+  }
+  if (CUR.yLog) Y = logTicks(Math.min(...vals), Math.max(...vals));
+  else {
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (CUR.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    const pad = (hi - lo) * 0.02 || Math.abs(hi) * 0.05 || 1;
+    Y = ticks(lo - pad, hi + pad, 6);
+  }
+  const sx = v => CUR.xLog ? m.l + (Math.log10(v) - Math.log10(X.lo)) / (Math.log10(X.hi) - Math.log10(X.lo)) * (W - m.l - m.r)
+                           : m.l + (v - X.lo) / (X.hi - X.lo) * (W - m.l - m.r);
+  const sy = v => CUR.yLog ? H - m.b - (Math.log10(v) - Math.log10(Y.lo)) / (Math.log10(Y.hi) - Math.log10(Y.lo)) * (H - m.t - m.b)
+                           : H - m.b - (v - Y.lo) / (Y.hi - Y.lo) * (H - m.t - m.b);
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": CUR.title });
+  const grid = el("svg:g", { class: "grid" });
+  for (const t of Y.t) {
+    grid.append(el("svg:line", { x1: m.l, x2: W - m.r, y1: sy(t), y2: sy(t) }));
+    svg.append(el("svg:text", { x: m.l - 8, y: sy(t) + 4, "text-anchor": "end" }, tickFmt(t)));
+  }
+  for (const t of X.t) {
+    svg.append(el("svg:text", { x: sx(t), y: H - m.b + 18, "text-anchor": "middle" }, CUR.xLog ? fmtN(t) : tickFmt(t)));
+  }
+  svg.prepend(grid);
+  svg.append(el("svg:line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: css("--axis") }));
+  if (CUR.zero && !CUR.yLog) svg.append(el("svg:line", { class: "zero", x1: m.l, x2: W - m.r, y1: sy(0), y2: sy(0) }));
+  svg.append(el("svg:text", { class: "axis-title", x: (m.l + W - m.r) / 2, y: H - 8, "text-anchor": "middle" }, CUR.xLabel));
+  svg.append(el("svg:text", { class: "axis-title", transform: `translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)`, "text-anchor": "middle" }, CUR.yLabel));
+
+  const dense = xs.length > 20;
+  for (const s of ser) {
+    let d = "", pen = false;
+    s.y.forEach((v, i) => {
+      if (v === null || !isFinite(v) || (CUR.yLog && v <= 0)) { pen = false; return; }
+      d += (pen ? "L" : "M") + sx(xs[i]).toFixed(1) + "," + sy(v).toFixed(1);
+      pen = true;
+    });
+    svg.append(el("svg:path", { d, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-dasharray": s.dash || "", "stroke-linejoin": "round" }));
+    if (s.marker) {
+      const every = dense ? 5 : 1;
+      const off = dense ? ser.indexOf(s) % every : 0;   // stagger markers so overlapping series stay visible
+      s.y.forEach((v, i) => {
+        if (v === null || (CUR.yLog && v <= 0) || (i - off) % every !== 0) return;
+        svg.append(marker(s.marker, sx(xs[i]), sy(v), dense ? 3.5 : 4.5, s.color));
+      });
+    }
+  }
+  const hair = el("svg:line", { class: "hair", y1: m.t, y2: H - m.b, visibility: "hidden" });
+  const dots = el("svg:g");
+  svg.append(hair, dots);
+  const hit = el("svg:rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent", tabindex: 0 });
+  svg.append(hit);
+  let cur = -1;
+  const show = i => {
+    cur = i;
+    hair.setAttribute("x1", sx(xs[i])); hair.setAttribute("x2", sx(xs[i])); hair.setAttribute("visibility", "visible");
+    dots.replaceChildren();
+    tip.replaceChildren(el("div", { class: "h" }, `${CUR.xLabel}: ${CUR.xLog ? xs[i].toLocaleString("en-US") : fmt(xs[i])}`));
+    const rows = ser.map(s => ({ s, v: s.y[i] })).filter(r => r.v !== null);
+    rows.sort((a, b) => b.v - a.v);
+    for (const { s, v } of rows) {
+      if (!CUR.yLog || v > 0) dots.append(el("svg:circle", { cx: sx(xs[i]), cy: sy(v), r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2 }));
+      const sw = el("svg:svg", { width: 14, height: 10, "aria-hidden": "true" });
+      sw.append(el("svg:line", { x1: 0, x2: 14, y1: 5, y2: 5, stroke: s.color, "stroke-width": 3 }));
+      tip.append(el("div", { class: "r" }, [sw, el("span", {}, s.label), el("b", {}, fmt(v))]));
+    }
+    tip.style.display = "block";
+    const px = sx(xs[i]), tw = tip.offsetWidth;
+    tip.style.left = (px + 14 + tw > W ? px - tw - 14 : px + 14) + "px";
+    tip.style.top = m.t + 8 + "px";
+  };
+  const nearest = px => {
+    let best = 0, bd = Infinity;
+    xs.forEach((x, i) => { const d = Math.abs(sx(x) - px); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  hit.addEventListener("pointermove", e => {
+    const r = svg.getBoundingClientRect();
+    show(nearest((e.clientX - r.left) * W / r.width));
+  });
+  const hide = () => { hair.setAttribute("visibility", "hidden"); dots.replaceChildren(); tip.style.display = "none"; };
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("blur", hide);
+  hit.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight") { show(Math.min(xs.length - 1, cur + 1)); e.preventDefault(); }
+    if (e.key === "ArrowLeft") { show(Math.max(0, cur < 0 ? 0 : cur - 1)); e.preventDefault(); }
+    if (e.key === "Escape") hide();
+  });
+  hit.addEventListener("focus", () => show(cur < 0 ? 0 : cur));
+  box.prepend(svg);
+  renderTable();
+}
+
+function tableRows() {
+  const head = [CUR.xLabel, ...CUR.series.map(s => s.label)];
+  const rows = CUR.x.map((x, i) => [x, ...CUR.series.map(s => s.y[i])]);
+  return { head, rows };
+}
+function renderTable() {
+  const w = $("tablewrap");
+  w.style.display = S.table ? "block" : "none";
+  w.replaceChildren();
+  if (!S.table || !CUR.series.length) return;
+  const { head, rows } = tableRows();
+  const t = el("table", { class: "data" });
+  t.append(el("thead", {}, el("tr", {}, head.map(h => el("th", {}, h)))));
+  const tb = el("tbody");
+  for (const r of rows) tb.append(el("tr", {}, r.map((v, j) => el("td", {}, j === 0 && CUR.xLog ? v.toLocaleString("en-US") : fmt(v)))));
+  t.append(tb);
+  w.append(t);
+}
+function downloadCsv() {
+  if (!CUR || !CUR.series.length) return;
+  const { head, rows } = tableRows();
+  const q = s => /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const txt = [head.map(q).join(","), ...rows.map(r => r.map(v => v === null ? "" : String(v)).join(","))].join("\n") + "\n";
+  const a = el("a", { href: URL.createObjectURL(new Blob([txt], { type: "text/csv" })),
+                      download: `autocallable_${S.view}_${S.ladder}_${S.metric}_h${S.h}_n${S.n}.csv` });
+  document.body.append(a); a.click(); a.remove();
+}
+
+async function update() {
+  if (!IDX.ladders.includes(S.ladder)) S.ladder = IDX.ladders[0];
+  if (!IDX.smoothings.includes(S.h)) S.h = 0.8;
+  if (!IDX.paths.includes(S.n) || (S.n === 10000000 && S.h !== 0.8)) S.n = 100000;
+  if (!IDX.metrics.includes(S.metric) || (S.view !== "values" && S.metric.endsWith("_time"))) S.metric = "price";
+  if (!IDX.methods.some(m => m.key === S.cm)) S.cm = IDX.methods[0].key;
+  writeHash();
+  renderControls();
+  CUR = await buildSeries();
+  draw();
+}
+
+let rt;
+addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => CUR && draw(), 120); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => update());
+addEventListener("hashchange", () => { readHash(); update(); });
+
+fetch(DATA + "index.json").then(r => r.json()).then(ix => {
+  IDX = ix;
+  S.methods = S.methods.filter(k => IDX.methods.some(m => m.key === k));
+  readHash();
+  update();
+}).catch(e => { $("chart").append(el("div", { class: "empty" }, "Could not load data: " + e)); });
+})();
+</script>
+</body>
+</html>

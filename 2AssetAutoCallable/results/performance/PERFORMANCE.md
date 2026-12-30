@@ -20,7 +20,7 @@ CPU: AMD EPYC 7643, 48 cores / 96 threads, idle during the runs. GPU: one NVIDIA
 **In short**
 
 - **GPU f32 vs the best 48-core CPU run: about 60× for pricing (0.57 vs 33 ms) and about 7× for pricing + AAD greeks (5.5 vs 37.5 ms).** This includes generating the random numbers on the GPU, which the fastest CPU rows exclude: generating 1M × 192 mt19937 normals on one thread takes 3–5 s, far longer than any of the valuations above.
-- **f32 is accurate enough for Monte Carlo.** At 1M paths the f32 engines differ from the f64 result by at most 3e-7 relative on the price and 7e-5 on the greeks. The Monte Carlo standard error of the price itself is 2.0e-4 relative (0.20 on 997.49), so f32 rounding is roughly 650–14,000× smaller than the statistical error. See the error columns below.
+- **f32 is accurate enough for Monte Carlo.** At the base market and 1M paths the f32 engines differ from the f64 result by at most 3e-7 relative on the price and 7e-5 on the greeks; the Monte Carlo standard error of the price itself is 2.0e-4 relative (0.20 on 997.49). Over the whole accuracy study (all 18,000 ladder points: 10 ladders × 50 points × 7 smoothings × 10k–1M paths plus the 10M reference, same paths in f32 and f64) the f32 difference, relative to the largest value of the ladder, has median 1e-8 (price) and 1e-7–3e-7 (greeks, gammas), 99th percentile ≤ 4e-7 (price) and ≤ 6e-5 (greeks); the largest single differences are 4e-5 (price), 2.4e-3 (dPrice/dCorr) and 6e-3 (gamma, a central difference of AAD deltas at a point where gamma is near zero, at 10k paths). GPU f32 and CPU f32 agree to 2e-7. See [section 5](#5-the-accuracy-study-on-aadc-ng-cpu-f64-cpu-f32-gpu-f32).
 - **GPU f64 is slow on this card.** Workstation Blackwell runs f64 at 1/64 of its f32 rate, so f64 on the GPU is only 1.5–1.8× faster than the 48-core CPU on the same Philox loop (50.5 vs 91.5 ms, 117 vs 172 ms), and slower than the CPU fed with pre-generated normals.
 - **AADC 1.x vs aadc-ng on the same CPU kernel:** ng records and compiles **7–8× faster** (1.0–1.2 ms vs 8.7–8.8 ms per tape, record + compile). Its AVX2 f64 kernel is **1.5–1.9× slower** on one core, a gap that narrows to 1.06–1.13× at 48 threads, where both become memory-bandwidth bound (they stream 1.5 GB of pre-generated normals per valuation). The gap is reported to the aadc-ng team.
 - On the CPU, **generating Philox normals is the main cost**. The loop with pre-generated mt19937 normals is about 3–4× faster per valuation, but only because generating those numbers (3–5 s single-threaded) is not timed. On the GPU, Philox generation is effectively free.
@@ -237,6 +237,27 @@ Notes:
 - **SASS f32:** 144 ms cold on the first forward, 3–6 ms warm. Part of this engine still goes through the driver's PTX JIT; reported.
 - **SASS f64:** 6.4 / 17 ms, independent of the driver cache.
 
+## 5. The accuracy study on aadc-ng: CPU f64, CPU f32, GPU f32
+
+The ladder CSVs of the accuracy study (`../sensitivity_results_*.csv`, 360 files) now carry three more column groups next to the original `aadc_` (AADC 1.x) columns: `ng_cpu_f64_`, `ng_cpu_f32_` and `ng_gpu_f32_`. They repeat the AADC calculation of the original (AAD greeks; gammas as central differences of AAD deltas bumped ±5%; 5 forward + reverse passes per ladder point) with an aadc-ng `loopReduce` over the original std::mt19937 normals passed as data samples. On the `-noisy` ladders the normals of every point (seed 12345 + 17 i) replace the loop's samples with `aadcNG::setLoopSamples`, without recording again. Driver: [`../../cpp-ng/ladder_sweep.cpp`](../../cpp-ng/ladder_sweep.cpp); merge: [`../../cpp-ng/merge_ladders.py`](../../cpp-ng/merge_ladders.py).
+
+- **aadc-ng CPU f64 reproduces AADC 1.x** on all 360 files to the 6 significant digits the original CSVs store (worst relative difference 5e-6, the rounding of the file).
+- **f32 vs f64, same paths** (difference relative to the largest absolute value of the ladder, over all 18,000 points):
+
+| | median | 99th percentile | max |
+|---|---|---|---|
+| price | 1.4e-8 | 4.2e-7 | 4.3e-5 |
+| vegas (dPrice/dVol1, dPrice/dVol2) | 6e-8 – 8e-8 | 9e-6 – 1.5e-5 | 5.2e-4 |
+| dPrice/dCorr | 3.2e-7 | 6.0e-5 | 2.4e-3 |
+| deltas | 1.2e-7 – 2.2e-7 | 1.2e-5 – 3.0e-5 | 1.1e-3 |
+| gammas (bumped AAD deltas) | 2.9e-7 | 3.5e-5 – 3.8e-5 | 6.0e-3 |
+
+  CPU f32 (AVX2 JIT) and GPU f32 (RTX PRO 6000, `nvf32`) give the same numbers to 2e-7. The largest differences are single points at 10k–50k paths, where the Monte Carlo error is far larger.
+- **Timings in these columns are indicative only.** CPU runs: Intel Xeon Platinum 8280L host shared with other jobs (load average 12–70), 32 threads; the f64 10M block ran on the GPU host's Ryzen 9 9950X3D, 16 threads. GPU: one RTX PRO 6000, 1 host thread. The controlled timings are the sections above.
+- GPU f64 is not in the study: with data samples the f64 engine uploads the 1M × 192 normals at every replay (see section 3), which would take hours for this sweep.
+
+The [results explorer](../web/README.md) (a static web page that replaces `results_viewer.ipynb`) plots all methods, the f32 − f64 difference on the same paths, convergence with the number of paths, and the error against the 10M reference.
+
 ## Reproduce
 
 From `2AssetAutoCallable/`:
@@ -248,6 +269,9 @@ cmake --build build
 BUILD=build TAG=mybox TS=1,8,16,32 cpp-ng/run_cpu.sh     # CPU matrix (no GPU used)
 BUILD=build TAG=mybox GPU=0 cpp-ng/run_gpu.sh            # GPU matrix + compile probes
 ./build/mc_stderr 1000000                                # MC standard error (plain C++)
+./build/ladder_sweep --engine x64f64 --threads 32 --out cpu_x64f64.csv   # accuracy-study ladders (also x64f32)
+GPU=0 OUT=gpu_nvf32.csv cpp-ng/run_ladders_gpu.sh                       # same on the GPU (nvf32)
+python3 cpp-ng/merge_ladders.py results ng_cpu_f64=cpu_x64f64.csv ng_cpu_f32=cpu_x64f32.csv ng_gpu_f32=gpu_nvf32.csv
 python3 results/performance/render_tables.py results/performance/cpu_onepath.csv \
         results/performance/cpu_loop.csv results/performance/gpu_loop.csv results/performance/gpu_compile.csv
 ```

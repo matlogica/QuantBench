@@ -6,6 +6,8 @@ This repository provides a benchmark comparing Automatic Adjoint Differentiation
 
 **Interactive Explorer is available here**: [Results Viewer Notebook](https://github.com/matlogica/QuantBench/blob/main/2AssetAutoCallable/results/results_viewer.ipynb). Click binder to use the explorer.
 
+**Static web explorer** (no Python needed; all methods including aadc-ng CPU/GPU, f32 − f64 on the same paths, convergence and error vs the 10M reference): [results/web](results/web/README.md). Build it with `python3 results/web/build.py` and serve `results/web/dist/`.
+
 ### 1. What is a Phoenix Autocallable Note?
 
 A structured product linked to multiple underlying assets with three key features:
@@ -145,7 +147,8 @@ The same model is ported to aadc-ng loop blocks ([`cpp-ng/`](cpp-ng/)) and timed
 | aadc-ng loop block, AVX2 JIT, 48-core EPYC 7643 (Philox in the loop) | 91.5 / 172 | 63.6 / 142 (32 threads) |
 | **aadc-ng loop block, NVIDIA RTX PRO 6000 Blackwell (Philox on GPU)** | 50.5 / 117 | **0.57 / 5.5** |
 
-- f32 changes the price by ≤ 3e-7 and the greeks by ≤ 7e-5 relative, far below the Monte Carlo standard error (2e-4 on the price at 1M paths).
+- f32 changes the price by ≤ 3e-7 and the greeks by ≤ 7e-5 relative at the base market, far below the Monte Carlo standard error (2e-4 on the price at 1M paths). Over all 18,000 points of the accuracy study, on the same paths, the median f32 − f64 difference is 1e-8 (price) and ≤ 3e-7 (greeks), the 99th percentile ≤ 6e-5; CPU f32 and GPU f32 agree to 2e-7.
+- The accuracy-study CSVs now include aadc-ng CPU f64, CPU f32 and GPU f32 columns; aadc-ng f64 reproduces AADC 1.x to every stored digit.
 - The GPU in f32 is about 60× faster than 48 CPU cores for pricing and about 7× faster with AAD greeks. Workstation Blackwell runs f64 at 1/64 rate, so f64 belongs on the CPU or a data-centre GPU.
 - aadc-ng records and compiles 7–8× faster than AADC 1.x. Its AVX2 f64 kernel is currently 1.5–1.9× slower on one core (reported); the gap narrows to 1.06–1.13× at 48 threads, where memory bandwidth bounds both.
 
