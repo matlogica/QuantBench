@@ -8,6 +8,18 @@ import os
 import ipywidgets as widgets
 from IPython.display import display, clear_output
 
+# (label, key, column prefix, line style). base/smooth: bump & revalue in plain
+# double; aadc: AADC 1.x AVX2 f64; ng_*: aadc-ng loop engines on the same
+# mt19937 paths (see ../cpp-ng/ladder_sweep.cpp).
+METHODS = [
+    ('Base', 'base', '', 'o-'),
+    ('Smoothed', 'smooth', 'smooth_', 's-'),
+    ('AADC 1.x (CPU f64)', 'aadc', 'aadc_', 'x--'),
+    ('aadc-ng CPU f64', 'ng_cpu_f64', 'ng_cpu_f64_', '+:'),
+    ('aadc-ng CPU f32', 'ng_cpu_f32', 'ng_cpu_f32_', 'd:'),
+    ('aadc-ng GPU f32', 'ng_gpu_f32', 'ng_gpu_f32_', '^:'),
+]
+
 # Function to extract parameters from filename
 def extract_params(filename):
     match = re.search(r'results_(.*)_run_([\d\.]+)_(\d+)\.csv', filename)
@@ -72,16 +84,18 @@ def create_interactive_explorer(ladders, smoothing_params, path_counts, referenc
         style={'description_width': 'initial'}
     )
     
+    any_df = next(iter(data_by_params.values()))
+    available = [m for m in METHODS if m[1] in ('base', 'smooth') or f'{m[2]}price' in any_df.columns]
     method_selector = widgets.SelectMultiple(
-        options=[('Base', 'base'), ('Smoothed', 'smooth'), ('AADC', 'aadc')],
-        value=['base', 'smooth', 'aadc'],
+        options=[(m[0], m[1]) for m in available],
+        value=[m[1] for m in available if m[1] in ('base', 'smooth', 'aadc', 'ng_gpu_f32')],
         description='Methods:',
-        rows=3,
+        rows=len(available),
         style={'description_width': 'initial'}
     )
     
     plot_type = widgets.RadioButtons(
-        options=[f'Values vs Ladder'], #, 'Convergence vs Path Count', 'Computation Time', 'RMSE vs Path Count'],
+        options=['Values vs Ladder', 'Difference vs f64 (same paths)'], #, 'Convergence vs Path Count', 'Computation Time', 'RMSE vs Path Count'],
         description='Plot Type:',
         style={'description_width': 'initial'},
         layout={'width': 'max-content'}
@@ -109,12 +123,10 @@ def create_interactive_explorer(ladders, smoothing_params, path_counts, referenc
         fig, ax = plt.subplots(figsize=(12, 6))
         
         # Add series for selected methods
-        if 'base' in methods:
-            ax.plot(df[ladder], df[metric], 'o-', linewidth=2, label=f'Base')
-        if 'smooth' in methods and f'smooth_{metric}' in df.columns:
-            ax.plot(df[ladder], df[f'smooth_{metric}'], 's-', linewidth=2, label=f'Smoothed')
-        if 'aadc' in methods and f'aadc_{metric}' in df.columns:
-            ax.plot(df[ladder], df[f'aadc_{metric}'], 'x--', linewidth=2, label=f'AADC')
+        for label, key, prefix, style in METHODS:
+            col = f'{prefix}{metric}'
+            if key in methods and col in df.columns and df[col].notna().any():
+                ax.plot(df[ladder], df[col], style, linewidth=2, label=label)
         
         # Reference data
         if metric != 'price_time' and metric != 'risk_time':
@@ -131,6 +143,41 @@ def create_interactive_explorer(ladders, smoothing_params, path_counts, referenc
         
         return fig
     
+    # Difference of each AAD method to an f64 reference on the same paths: the
+    # effect of f32 (and of the engine), apart from Monte Carlo noise. The
+    # reference is aadc-ng CPU f64 (17 digits) when present, else AADC 1.x
+    # (stored with 6 significant digits, so differences below ~1e-6 relative
+    # are rounding of the file).
+    def plot_diff_vs_aadc(ladder, smoothing, paths, metric, methods):
+        if (smoothing, paths, ladder) not in data_by_params:
+            return "Data not available for these parameters."
+        df = data_by_params[(smoothing, paths, ladder)]
+        if metric in ('price_time', 'risk_time'):
+            return "Pick a price or a sensitivity: the difference of timings is not meaningful."
+        if f'ng_cpu_f64_{metric}' in df.columns and df[f'ng_cpu_f64_{metric}'].notna().all():
+            ref_key, ref_label = 'ng_cpu_f64', 'aadc-ng CPU f64'
+        else:
+            ref_key, ref_label = 'aadc', 'AADC 1.x'
+        ref = df[f'{ref_key}_{metric}']
+        fig, ax = plt.subplots(figsize=(12, 6))
+        plotted = False
+        for label, key, prefix, style in METHODS:
+            col = f'{prefix}{metric}'
+            if key in methods and key not in ('base', 'smooth', ref_key) and col in df.columns and df[col].notna().any():
+                ax.plot(df[ladder], df[col] - ref, style, linewidth=2, label=f'{label} - {ref_label}')
+                plotted = True
+        if not plotted:
+            plt.close(fig)
+            return "Select an AAD method other than the reference (" + ref_label + ")."
+        ax.axhline(0, color='k', linewidth=0.8)
+        ax.set_xlabel(ladder)
+        ax.set_ylabel(f'difference in {metric_selector.options[metric_selector.index][0]}')
+        ax.set_title(f'{metric_selector.options[metric_selector.index][0]}: difference to {ref_label}, same paths\n'
+                     f'Smoothing={smoothing}, Paths={paths:,} (AADC 1.x values are stored with 6 significant digits)')
+        ax.legend()
+        ax.grid(True)
+        return fig
+
     # Function to plot convergence vs path count
     def plot_convergence(smoothing, metric, methods):
         fig, ax = plt.subplots(figsize=(12, 6))
@@ -318,6 +365,8 @@ def create_interactive_explorer(ladders, smoothing_params, path_counts, referenc
             
             if plot_choice == f'Values vs Ladder':
                 result = plot_vs_ladder(ladder, smoothing, paths, metric, methods)
+            elif plot_choice == 'Difference vs f64 (same paths)':
+                result = plot_diff_vs_aadc(ladder, smoothing, paths, metric, methods)
             elif plot_choice == 'Convergence vs Path Count':
                 result = plot_convergence(smoothing, metric, methods)
             elif plot_choice == 'Computation Time':
