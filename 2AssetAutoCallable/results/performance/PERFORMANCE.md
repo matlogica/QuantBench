@@ -15,7 +15,7 @@ Sources: [`../../cpp-ng/`](../../cpp-ng/). Raw results: the CSV files in this fo
 | **aadc-ng loop block, NVIDIA RTX PRO 6000 (Blackwell)** | **0.57** (ptxf32) | **5.5** (nvf32fast) | f32 | Philox on the GPU (timed) |
 | aadc-ng loop block, NVIDIA RTX PRO 6000 | 50.5 | 117 | f64 | Philox on the GPU (timed) |
 
-CPU: AMD EPYC 7643, 48 cores / 96 threads, idle during the runs. GPU: one NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition, 96 GB, with an AMD Ryzen 9 9950X3D host.
+CPU: AMD EPYC 7643, 48 cores / 96 threads, idle during the runs. GPU: one NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition, 96 GB, with an AMD Ryzen 9 9950X3D2 host.
 
 **In short**
 
@@ -253,7 +253,7 @@ The ladder CSVs of the accuracy study (`../sensitivity_results_*.csv`, 360 files
 | gammas (bumped AAD deltas) | 2.9e-7 | 3.5e-5 – 3.8e-5 | 6.0e-3 |
 
   CPU f32 (AVX2 JIT) and GPU f32 (RTX PRO 6000, `nvf32`) give the same numbers to 2e-7. The largest differences are single points at 10k–50k paths, where the Monte Carlo error is far larger.
-- **Timings in these columns are indicative only.** CPU runs: Intel Xeon Platinum 8280L host shared with other jobs (load average 12–70), 32 threads; the f64 10M block ran on the GPU host's Ryzen 9 9950X3D, 16 threads. GPU: one RTX PRO 6000, 1 host thread. The controlled timings are the sections above.
+- **Timings in these columns are indicative only.** CPU runs: Intel Xeon Platinum 8280L host shared with other jobs (load average 12–70), 32 threads; the f64 10M block ran on the GPU host's Ryzen 9 9950X3D2, 16 threads. GPU: one RTX PRO 6000, 1 host thread. The controlled timings are the sections above.
 - GPU f64 is not in the study: with data samples the f64 engine uploads the 1M × 192 normals at every replay (see section 3), which would take hours for this sweep.
 
 The [results explorer](../web/README.md) (a static web page that replaces `results_viewer.ipynb`) plots all methods, the f32 − f64 difference on the same paths, convergence with the number of paths, and the error against the 10M reference.
